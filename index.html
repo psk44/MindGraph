@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MindGraph - Personal Knowledge Base</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vis-network/standalone/umd/vis-network.min.js"></script>
+    <script src="https://kit.fontawesome.com/a076d05399.js" crossorigin="anonymous"></script>
+    <style>
+        .markdown-content img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 0.5rem;
+            margin: 1rem 0;
+        }
+        .markdown-content pre {
+            background-color: #1e293b;
+            color: #f8fafc;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            overflow-x: auto;
+            margin: 1rem 0;
+        }
+        .markdown-content code {
+            background-color: #1e293b;
+            color: #f8fafc;
+            padding: 0.2rem 0.4rem;
+            border-radius: 0.3rem;
+            font-family: monospace;
+        }
+        #graph {
+            width: 100%;
+            height: 500px;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.5rem;
+        }
+        .editor-toolbar {
+            background-color: #f1f5f9;
+            padding: 0.5rem;
+            border-radius: 0.5rem 0.5rem 0 0;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .editor-toolbar button {
+            background-color: #fff;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.25rem;
+            padding: 0.25rem 0.5rem;
+            margin-right: 0.25rem;
+            cursor: pointer;
+        }
+        .editor-toolbar button:hover {
+            background-color: #e2e8f0;
+        }
+        #editor {
+            width: 100%;
+            min-height: 300px;
+            padding: 1rem;
+            border: 1px solid #e2e8f0;
+            border-radius: 0 0 0.5rem 0.5rem;
+            font-family: monospace;
+            resize: vertical;
+        }
+        .sidebar {
+            transition: all 0.3s ease;
+        }
+        @media (max-width: 768px) {
+            .sidebar {
+                position: fixed;
+                top: 0;
+                left: -100%;
+                width: 80%;
+                height: 100vh;
+                z-index: 100;
+                background-color: white;
+                padding: 1rem;
+                overflow-y: auto;
+            }
+            .sidebar-open {
+                left: 0;
+            }
+            .sidebar-overlay {
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100vh;
+                background-color: rgba(0,0,0,0.5);
+                z-index: 99;
+                display: none;
+            }
+            .sidebar-overlay.active {
+                display: block;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- Mobile Sidebar Toggle -->
+    <div class="lg:hidden fixed top-4 left-4 z-50">
+        <button id="sidebarToggle" class="bg-white p-2 rounded-full shadow-md">
+            <i class="fas fa-bars text-gray-700"></i>
+        </button>
+    </div>
+
+    <!-- Sidebar Overlay -->
+    <div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+    <div class="flex">
+        <!-- Sidebar -->
+        <div id="sidebar" class="sidebar w-64 bg-white shadow-md h-screen fixed lg:relative">
+            <div class="p-4 border-b border-gray-200">
+                <h1 class="text-2xl font-bold text-gray-800">MindGraph</h1>
+                <p class="text-sm text-gray-500">Your personal knowledge base</p>
+            </div>
+            
+            <div class="p-4">
+                <button id="newNoteBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 px-4 rounded-md mb-4 flex items-center justify-center">
+                    <i class="fas fa-plus mr-2"></i> New Note
+                </button>
+                
+                <div class="mb-4">
+                    <input type="text" placeholder="Search notes..." class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                
+                <div class="space-y-1">
+                    <div class="p-2 hover:bg-gray-100 rounded-md cursor-pointer flex items-center">
+                        <i class="fas fa-home mr-2 text-gray-500"></i>
+                        <span>Dashboard</span>
+                    </div>
+                    <div class="p-2 hover:bg-gray-100 rounded-md cursor-pointer flex items-center">
+                        <i class="fas fa-book mr-2 text-gray-500"></i>
+                        <span>All Notes</span>
+                    </div>
+                    <div class="p-2 hover:bg-gray-100 rounded-md cursor-pointer flex items-center">
+                        <i class="fas fa-project-diagram mr-2 text-gray-500"></i>
+                        <span>Knowledge Graph</span>
+                    </div>
+                    <div class="p-2 hover:bg-gray-100 rounded-md cursor-pointer flex items-center">
+                        <i class="fas fa-tags mr-2 text-gray-500"></i>
+                        <span>Tags</span>
+                    </div>
+                </div>
+                
+                <div class="mt-6">
+                    <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Recent Notes</h3>
+                    <div class="space-y-1">
+                        <div class="p-2 hover:bg-gray-100 rounded-md cursor-pointer">
+                            <div class="font-medium">Getting Started</div>
+                            <div class="text-xs text-gray-500">2 hours ago</div>
+                        </div>
+                        <div class="p-2 hover:bg-gray-100 rounded-md cursor-pointer">
+                            <div class="font-medium">Project Ideas</div>
+                            <div class="text-xs text-gray-500">Yesterday</div>
+                        </div>
+                        <div class="p-2 hover:bg-gray-100 rounded-md cursor-pointer">
+                            <div class="font-medium">Research Notes</div>
+                            <div class="text-xs text-gray-500">3 days ago</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="flex-1 p-6 lg:ml-64">
+            <div class="max-w-6xl mx-auto">
+                <!-- Header -->
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold text-gray-800">My Notes</h2>
+                    <div class="flex space-x-2">
+                        <button id="toggleViewBtn" class="bg-white border border-gray-300 rounded-md p-2 hover:bg-gray-100">
+                            <i class="fas fa-project-diagram"></i>
+                        </button>
+                        <button class="bg-white border border-gray-300 rounded-md p-2 hover:bg-gray-100">
+                            <i class="fas fa-cog"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Graph View (Hidden by default) -->
+                <div id="graphView" class="hidden mb-8">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-lg font-semibold">Knowledge Graph</h3>
+                        <div>
+                            <button id="centerGraphBtn" class="bg-blue-600 hover:bg-blue-700 text-white py-1 px-3 rounded-md text-sm">
+                                Center Graph
+                            </button>
+                        </div>
+                    </div>
+                    <div id="graph" class="bg-white rounded-md shadow-sm"></div>
+                </div>
+
+                <!-- Notes List View -->
+                <div id="listView">
+                    <!-- Note Card -->
+                    <div class="bg-white rounded-lg shadow-sm overflow-hidden mb-4">
+                        <div class="p-4 border-b border-gray-200 flex justify-between items-center">
+                            <h3 class="text-lg font-semibold">Getting Started with MindGraph</h3>
+                            <div class="flex space-x-2">
+                                <button class="text-gray-500 hover:text-gray-700">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button class="text-gray-500 hover:text-gray-700">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="markdown-content p-4">
+                            <p>Welcome to MindGraph, your personal knowledge management system. Here's how to get started:</p>
+                            <ul>
+                                <li>Create new notes using the button in the sidebar</li>
+                                <li>Link notes together using double brackets like [[Project Ideas]]</li>
+                                <li>View your knowledge graph to see how ideas connect</li>
+                            </ul>
+                            <p>For more advanced features, check out our [[Markdown Guide]].</p>
+                        </div>
+                        <div class="p-4 border-t border-gray-200 flex justify-between items-center">
+                            <div class="flex space-x-2">
+                                <span class="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded">tutorial</span>
+                                <span class="bg-green-100 text-green-800 text-xs px-2 py-1 rounded">getting-started</span>
+                            </div>
+                            <div class="text-sm text-gray-500">Last updated: 2 hours ago</div>
+                        </div>
+                    </div>
+
+                    <!-- Note Card -->
+                    <div class="bg-white rounded-lg shadow-sm overflow-hidden mb-4">
+                        <div class="p-4 border-b border-gray-200 flex justify-between items-center">
+                            <h3 class="text-lg font-semibold">Project Ideas</h3>
+                            <div class="flex space-x-2">
+                                <button class="text-gray-500 hover:text-gray-700">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button class="text-gray-500 hover:text-gray-700">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="markdown-content p-4">
+                            <h2>Potential Projects</h2>
+                            <ol>
+                                <li>**Personal Dashboard** - A unified view of all my productivity tools</li>
+                                <li>**Learning Tracker** - Track progress across multiple learning resources</li>
+                                <li>**Automated Research Assistant** - AI-powered tool to help with [[Research Notes]]</li>
+                            </ol>
+                            <p>See also: [[Getting Started]] for basic usage tips.</p>
+                        </div>
+                        <div class="p-4 border-t border-gray-200 flex justify-between items-center">
+                            <div class="flex space-x-2">
+                                <span class="bg-purple-100 text-purple-800 text-xs px-2 py-1 rounded">ideas</span>
+                            </div>
+                            <div class="text-sm text-gray-500">Last updated: Yesterday</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Editor Modal (Hidden by default) -->
+                <div id="editorModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+                    <div class="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-screen overflow-y-auto">
+                        <div class="p-4 border-b border-gray-200 flex justify-between items-center">
+                            <h3 class="text-lg font-semibold">New Note</h3>
+                            <div class="flex space-x-2">
+                                <button id="saveNoteBtn" class="bg-blue-600 hover:bg-blue-700 text-white py-1 px-3 rounded-md text-sm">
+                                    Save
+                                </button>
+                                <button id="closeEditorBtn" class="bg-gray-200 hover:bg-gray-300 text-gray-800 py-1 px-3 rounded-md text-sm">
+                                    Cancel
+                                </button>
+                            </div>
+                        </div>
+                        <div class="p-4">
+                            <input type="text" id="noteTitle" placeholder="Note title" class="w-full px-3 py-2 border border-gray-300 rounded-md mb-4 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            
+                            <div class="editor-toolbar">
+                                <button data-command="bold"><i class="fas fa-bold"></i></button>
+                                <button data-command="italic"><i class="fas fa-italic"></i></button>
+                                <button data-command="heading"><i class="fas fa-heading"></i></button>
+                                <button data-command="quote"><i class="fas fa-quote-right"></i></button>
+                                <button data-command="ul"><i class="fas fa-list-ul"></i></button>
+                                <button data-command="ol"><i class="fas fa-list-ol"></i></button>
+                                <button data-command="link"><i class="fas fa-link"></i></button>
+                                <button data-command="image"><i class="fas fa-image"></i></button>
+                                <button data-command="code"><i class="fas fa-code"></i></button>
+                            </div>
+                            <textarea id="editor" placeholder="Write your note here in Markdown..."></textarea>
+                            
+                            <div class="mt-4">
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Tags</label>
+                                <input type="text" id="noteTags" placeholder="Add tags separated by commas" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // Initialize Markdown rendering for all markdown-content elements
+            document.querySelectorAll('.markdown-content').forEach(element => {
+                element.innerHTML = marked.parse(element.textContent);
+            });
+
+            // Initialize the graph visualization
+            initGraph();
+
+            // Sidebar toggle for mobile
+            const sidebar = document.getElementById('sidebar');
+            const sidebarToggle = document.getElementById('sidebarToggle');
+            const sidebarOverlay = document.getElementById('sidebarOverlay');
+
+            sidebarToggle.addEventListener('click', () => {
+                sidebar.classList.toggle('sidebar-open');
+                sidebarOverlay.classList.toggle('active');
+            });
+
+            sidebarOverlay.addEventListener('click', () => {
+                sidebar.classList.remove('sidebar-open');
+                sidebarOverlay.classList.remove('active');
+            });
+
+            // Toggle between list and graph view
+            const toggleViewBtn = document.getElementById('toggleViewBtn');
+            const listView = document.getElementById('listView');
+            const graphView = document.getElementById('graphView');
+
+            toggleViewBtn.addEventListener('click', () => {
+                listView.classList.toggle('hidden');
+                graphView.classList.toggle('hidden');
+                
+                if (graphView.classList.contains('hidden')) {
+                    toggleViewBtn.innerHTML = '<i class="fas fa-project-diagram"></i>';
+                } else {
+                    toggleViewBtn.innerHTML = '<i class="fas fa-list"></i>';
+                    // Redraw graph when shown to ensure proper dimensions
+                    setTimeout(() => {
+                        network.fit();
+                    }, 100);
+                }
+            });
+
+            // Note editor modal
+            const newNoteBtn = document.getElementById('newNoteBtn');
+            const editorModal = document.getElementById('editorModal');
+            const closeEditorBtn = document.getElementById('closeEditorBtn');
+            const saveNoteBtn = document.getElementById('saveNoteBtn');
+            const editor = document.getElementById('editor');
+            const noteTitle = document.getElementById('noteTitle');
+            const noteTags = document.getElementById('noteTags');
+
+            newNoteBtn.addEventListener('click', () => {
+                editorModal.classList.remove('hidden');
+                document.body.style.overflow = 'hidden';
+            });
+
+            closeEditorBtn.addEventListener('click', () => {
+                editorModal.classList.add('hidden');
+                document.body.style.overflow = 'auto';
+            });
+
+            saveNoteBtn.addEventListener('click', () => {
+                // In a real app, this would save to the backend
+                alert('Note saved! (This is a demo - in a real app, this would save to your database)');
+                editorModal.classList.add('hidden');
+                document.body.style.overflow = 'auto';
+            });
+
+            // Markdown editor toolbar buttons
+            document.querySelectorAll('.editor-toolbar button').forEach(button => {
+                button.addEventListener('click', function() {
+                    const command = this.getAttribute('data-command');
+                    handleEditorCommand(command);
+                });
+            });
+
+            // Graph variables
+            let network;
+            let nodes;
+            let edges;
+
+            function initGraph() {
+                // Create some sample nodes and edges for the demo
+                nodes = new vis.DataSet([
+                    { id: 1, label: 'Getting Started', color: '#3b82f6' },
+                    { id: 2, label: 'Project Ideas', color: '#8b5cf6' },
+                    { id: 3, label: 'Research Notes', color: '#10b981' },
+                    { id: 4, label: 'Markdown Guide', color: '#f59e0b' }
+                ]);
+
+                edges = new vis.DataSet([
+                    { from: 1, to: 2, arrows: 'to' },
+                    { from: 1, to: 4, arrows: 'to' },
+                    { from: 2, to: 3, arrows: 'to' },
+                    { from: 2, to: 1, arrows: 'to' }
+                ]);
+
+                // Create the network
+                const container = document.getElementById('graph');
+                const data = {
+                    nodes: nodes,
+                    edges: edges
+                };
+                const options = {
+                    nodes: {
+                        shape: 'box',
+                        margin: 10,
+                        font: {
+                            size: 14
+                        }
+                    },
+                    edges: {
+                        smooth: {
+                            type: 'cubicBezier',
+                            forceDirection: 'horizontal'
+                        },
+                        arrows: {
+                            to: {
+                                enabled: true,
+                                scaleFactor: 0.5
+                            }
+                        }
+                    },
+                    physics: {
+                        barnesHut: {
+                            gravitationalConstant: -2000,
+                            centralGravity: 0.3,
+                            springLength: 200,
+                            springConstant: 0.04,
+                            damping: 0.09,
+                            avoidOverlap: 0.1
+                        }
+                    },
+                    layout: {
+                        improvedLayout: true
+                    }
+                };
+
+                network = new vis.Network(container, data, options);
+
+                // Center graph button
+                document.getElementById('centerGraphBtn').addEventListener('click', () => {
+                    network.fit();
+                });
+
+                // Handle node clicks to navigate to notes
+                network.on('click', function(params) {
+                    if (params.nodes.length > 0) {
+                        const nodeId = params.nodes[0];
+                        const node = nodes.get(nodeId);
+                        alert(`Navigating to: ${node.label}\n(In a real app, this would open the note)`);
+                    }
+                });
+            }
+
+            function handleEditorCommand(command) {
+                const textarea = document.getElementById('editor');
+                const startPos = textarea.selectionStart;
+                const endPos = textarea.selectionEnd;
+                const selectedText = textarea.value.substring(startPos, endPos);
+                let newText = '';
+                
+                switch(command) {
+                    case 'bold':
+                        newText = `**${selectedText}**`;
+                        break;
+                    case 'italic':
+                        newText = `*${selectedText}*`;
+                        break;
+                    case 'heading':
+                        newText = `## ${selectedText}`;
+                        break;
+                    case 'quote':
+                        newText = `> ${selectedText}`;
+                        break;
+                    case 'ul':
+                        newText = `- ${selectedText}`;
+                        break;
+                    case 'ol':
+                        newText = `1. ${selectedText}`;
+                        break;
+                    case 'link':
+                        newText = `[${selectedText}](url)`;
+                        break;
+                    case 'image':
+                        newText = `![${selectedText}](image-url)`;
+                        break;
+                    case 'code':
+                        newText = "```\n" + selectedText + "\n```";
+                        break;
+                }
+                
+                // Replace the selected text with the new text
+                textarea.value = textarea.value.substring(0, startPos) + newText + textarea.value.substring(endPos);
+                
+                // Set cursor position
+                if (command === 'bold' || command === 'italic') {
+                    textarea.selectionStart = startPos + 2;
+                    textarea.selectionEnd = endPos + 2;
+                } else if (command === 'heading' || command === 'quote' || command === 'ul' || command === 'ol') {
+                    textarea.selectionStart = startPos + (command === 'heading' ? 3 : 2);
+                    textarea.selectionEnd = endPos + (command === 'heading' ? 3 : 2);
+                } else if (command === 'link' || command === 'image') {
+                    textarea.selectionStart = startPos + (command === 'link' ? 1 : 2);
+                    textarea.selectionEnd = endPos + (command === 'link' ? 1 : 2);
+                } else if (command === 'code') {
+                    textarea.selectionStart = startPos + 4;
+                    textarea.selectionEnd = endPos + 4;
+                }
+                
+                textarea.focus();
+            }
+        });
+    </script>
+</body>
+</html>
